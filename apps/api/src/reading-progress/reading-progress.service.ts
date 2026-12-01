@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { hasBookAccess } from '../marketplace/book-access';
 import { PrismaService } from '../prisma.service';
 
 export interface BookProgress {
@@ -13,23 +14,18 @@ export class ReadingProgressService {
   constructor(private prisma: PrismaService) {}
 
   /**
-   * Same rule as MarketplaceService.getPublishedBookById: the author, or anyone
-   * with a BookPurchase. Progress is only tracked for readers who can open
+   * Progress is only tracked for readers who can open
    * every chapter, so a free-preview reader is never shown "1 of 12".
    */
   private async assertAccess(userId: string, bookId: string) {
     const book = await this.prisma.book.findUnique({
       where: { id: bookId },
-      select: { userId: true },
+      select: { id: true, userId: true },
     });
     if (!book) throw new NotFoundException('Book not found');
-    if (book.userId === userId) return;
-
-    const purchase = await this.prisma.bookPurchase.findFirst({
-      where: { bookId, buyerId: userId },
-      select: { id: true },
-    });
-    if (!purchase) throw new ForbiddenException('Purchase this book to track your reading progress.');
+    if (!(await hasBookAccess(this.prisma, userId, book))) {
+      throw new ForbiddenException('Purchase this book to track your reading progress.');
+    }
   }
 
   async markChapterRead(userId: string, bookId: string, chapterId: string, isRead: boolean): Promise<BookProgress> {
@@ -91,6 +87,32 @@ export class ReadingProgressService {
       readCount: readByBook.get(bookId) ?? 0,
       totalChapters: totalByBook.get(bookId) ?? 0,
     }));
+  }
+
+  /** Only ever the caller's own row, so there is nothing further to check. */
+  async getPosition(userId: string, bookId: string) {
+    return this.prisma.readingPosition.findUnique({
+      where: { userId_bookId: { userId, bookId } },
+      select: { chapterId: true, fraction: true },
+    });
+  }
+
+  /** The free preview (chapter 1 of a public book) can be resumed without buying. */
+  async savePosition(userId: string, bookId: string, chapterId: string, fraction: number) {
+    const chapter = await this.prisma.chapter.findFirst({
+      where: { id: chapterId, bookId },
+      select: { kind: true, number: true, book: { select: { published: { select: { isPublic: true } } } } },
+    });
+    if (!chapter) throw new NotFoundException('Section not found in this book');
+
+    const isPreview = chapter.kind === 'CHAPTER' && chapter.number === 1 && !!chapter.book.published?.isPublic;
+    if (!isPreview) await this.assertAccess(userId, bookId);
+
+    await this.prisma.readingPosition.upsert({
+      where: { userId_bookId: { userId, bookId } },
+      create: { userId, bookId, chapterId, fraction },
+      update: { chapterId, fraction },
+    });
   }
 
   private async computeProgress(userId: string, bookId: string): Promise<BookProgress> {

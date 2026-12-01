@@ -13,6 +13,8 @@ export default function MessagingWidget() {
   // The editor is a full-screen writing surface with its own right-hand panel;
   // a floating chat bubble lands on top of it.
   const pathname = usePathname();
+  // Same for the book reader, which fills its own tab.
+  const hidden = !!pathname?.endsWith('/edit') || !!pathname?.startsWith('/read/');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [conversations, setConversations] = useState<any[]>([]);
@@ -174,7 +176,7 @@ export default function MessagingWidget() {
   // the event while the widget is actually on screen, so the caller can fall
   // back to the full messages page otherwise.
   const visibleRef = useRef(false);
-  visibleRef.current = isLoggedIn && !!currentUser && !pathname?.endsWith('/edit');
+  visibleRef.current = isLoggedIn && !!currentUser && !hidden;
   useEffect(() => {
     const onOpen = (e: Event) => {
       const conv = (e as CustomEvent).detail;
@@ -231,7 +233,7 @@ export default function MessagingWidget() {
   const isOnline = (userId: string) => onlineLoaded && onlineUsers.has(userId);
 
   if (!isLoggedIn || !currentUser) return null;
-  if (pathname?.endsWith('/edit')) return null;
+  if (hidden) return null;
 
   return (
     <div className="fixed bottom-0 right-4 z-50 flex items-end gap-2">

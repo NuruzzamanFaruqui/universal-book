@@ -215,6 +215,12 @@ The seven student features, none of which have been started except where noted:
 | Email notifications | Ankush | **Built.** Connection request/accepted, purchase receipt, sale, new follower (≤1/day per pair). Sent after commit, never throws. No opt-out yet. |
 | Recommendations | Dan Nguyen | Nothing. |
 
+**Book reader** at `/read/[id]` opens in its own tab (`components/reader/`):
+CSS-column pages, one section laid out at a time, chapter HTML sanitised with
+DOMPurify. Position syncs through `ReadingPosition` (section + fraction, never a
+page number). Production needs `npx prisma db push` before that API deploys.
+Shared book helpers: `lib/published-book.ts`; access rule: `marketplace/book-access.ts`.
+
 Also absent: EPUB, table of contents, cover page design, SEO, Stripe Connect.
 
 **Profile photos** go to the Media bucket (`GCS_BUCKET`, default

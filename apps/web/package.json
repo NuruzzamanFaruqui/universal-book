@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:pdf": "node --test tests/pdf-export.test.cjs"
+    "test:pdf": "node --test tests/pdf-export.test.cjs",
+    "test:reader": "node --test tests/reader-book.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -24,6 +25,7 @@
     "axios": "^1.13.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "dompurify": "^3.5.0",
     "html-to-pdfmake": "2.5.35",
     "katex": "^0.16.38",
     "lucide-react": "^0.577.0",

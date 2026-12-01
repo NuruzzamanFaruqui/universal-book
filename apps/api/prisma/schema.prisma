@@ -63,6 +63,7 @@ model User {
   editorPresence         EditorPresence[]
   bookChatMessages       BookChatMessage[]
   chapterReadProgress    ChapterReadProgress[]
+  readingPositions ReadingPosition[]
 }
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
@@ -130,6 +131,7 @@ model Book {
   affiliateLinks AffiliateLink[]
   chatMessages   BookChatMessage[]
   readProgress   ChapterReadProgress[]
+  readingPositions ReadingPosition[]
   source         BookSource?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
@@ -210,6 +212,7 @@ model Chapter {
   updatedById String?
   presence    EditorPresence[]
   readProgress ChapterReadProgress[]
+  readingPositions ReadingPosition[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
@@ -590,4 +593,20 @@ model ChapterReadProgress {
 
   @@unique([userId, chapterId])
   @@index([userId, bookId])
+}
+
+// Where a reader last was in a book. A fraction of the section rather than a
+// page number, because page numbers change with screen and font size.
+model ReadingPosition {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  chapterId String
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  fraction  Float
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, bookId])
 }

@@ -30,6 +30,12 @@ async function request<T = BookProgress>(path: string, init: RequestInit = {}): 
   return res.json();
 }
 
+export interface ReadingPosition {
+  chapterId: string;
+  /** How far through the section, 0–1. */
+  fraction: number;
+}
+
 /** Client for the API's /reading-progress routes. */
 export const ReadingProgressApi = {
   getBookProgress(bookId: string) {
@@ -41,6 +47,19 @@ export const ReadingProgressApi = {
     return request(`/books/${bookId}/chapters/${chapterId}`, {
       method: 'PUT',
       body: JSON.stringify({ isRead }),
+    });
+  },
+
+  getPosition(bookId: string) {
+    return request<{ position: ReadingPosition | null }>(`/books/${bookId}/position`).then((r) => r.position);
+  },
+
+  /** keepalive lets a save finish while the tab is closing. */
+  savePosition(bookId: string, position: ReadingPosition) {
+    return request<{ saved: boolean }>(`/books/${bookId}/position`, {
+      method: 'PUT',
+      body: JSON.stringify(position),
+      keepalive: true,
     });
   },
 

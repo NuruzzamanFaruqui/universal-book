@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { hasBookAccess } from './book-access';
 import { EmailService } from '../email/email.service';
 import { CLASSICS_EMAIL, assertNotClassics, withDisplayAuthor } from '../gutenberg/classics';
 
@@ -130,15 +131,7 @@ async getPublishedBookById(bookId: string, userId?: string) {
     if (!published) return null;
     if (!published.isPublic && published.book.userId !== userId) return null;
 
-    // Check if user has purchased or is the author
-    let hasAccess = false;
-    if (userId) {
-      const isAuthor = published.book.userId === userId;
-      const purchase = await this.prisma.bookPurchase.findFirst({
-        where: { bookId, buyerId: userId },
-      });
-      hasAccess = isAuthor || !!purchase;
-    }
+    const hasAccess = await hasBookAccess(this.prisma, userId, published.book);
 
     // Only return content for chapter 1 (free preview) unless user has access
     const chapters = published.book.chapters.map((ch: any) => ({

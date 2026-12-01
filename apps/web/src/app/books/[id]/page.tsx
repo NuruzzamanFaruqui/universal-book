@@ -4,10 +4,11 @@ export const dynamic = 'force-dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, Star, ArrowLeft, Heart, Share2, CheckCircle, Wallet, CreditCard, ChevronDown, ChevronUp } from 'lucide-react';
+import { Star, ArrowLeft, Heart, Share2, CheckCircle, Wallet, CreditCard, ChevronDown, ChevronUp } from 'lucide-react';
 import MarketingNav from '@/components/MarketingNav';
 import { getToken as getFreshToken } from '@/lib/auth';
 import { API_URL } from '@/lib/config';
+import { bookSections, chapterLabel, fetchPublishedBook, findByAnchor } from '@/lib/published-book';
 import BookCover from '@/components/covers/BookCover';
 import { ReadingProgressApi, type BookProgress } from '@/lib/reading-progress';
 import ReadingProgressBar from '@/components/reading/ReadingProgressBar';
@@ -68,15 +69,8 @@ export default function PublicBookPage() {
           return;
         }
         setIsLoggedIn(true);
-        const [balRes, libRes] = await Promise.all([
-          fetch(`${API_URL}/api/payments/balance`, { headers: { Authorization: `Bearer ${token}` } }),
-          fetch(`${API_URL}/api/marketplace/library`, { headers: { Authorization: `Bearer ${token}` } }),
-        ]);
+        const balRes = await fetch(`${API_URL}/api/payments/balance`, { headers: { Authorization: `Bearer ${token}` } });
         if (balRes.ok) setCreditBalance((await balRes.json()).balance);
-        if (libRes.ok) {
-          const lib = await libRes.json();
-          setAlreadyOwned(lib.some((p: any) => p.publishedBook?.bookId === bookId || p.bookId === bookId));
-        }
         setAuthChecked(true);
       } catch (e) {
         setAuthChecked(true);
@@ -86,11 +80,6 @@ export default function PublicBookPage() {
     initAuth();
     fetchBook();
   }, [bookId]);
-
-  // Re-fetch book once auth is checked so we send token for chapter unlocking
-  useEffect(() => {
-    if (authChecked) fetchBook();
-  }, [authChecked]);
 
   // Progress is only tracked for readers who can open every chapter. Re-runs
   // after a purchase, when the refetched book comes back with hasAccess.
@@ -136,12 +125,7 @@ export default function PublicBookPage() {
 
   const fetchBook = async () => {
     try {
-      const token = await getFreshToken();
-      const headers: any = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      const res = await fetch(`${API_URL}/api/marketplace/books/${bookId}`, { headers });
-      if (!res.ok) throw new Error('Book not found');
-      const data = await res.json();
+      const data = await fetchPublishedBook(bookId);
       setBook(data);
       setFollowCount(data.book?.follows?.length || 0);
       if (data.hasAccess) setAlreadyOwned(true);
@@ -273,8 +257,7 @@ export default function PublicBookPage() {
     if (!href?.startsWith('#')) return;
     e.preventDefault();
     const id = href.slice(1);
-    const all = [...(book.frontMatter ?? []), ...(book.book?.chapters ?? []), ...(book.backMatter ?? [])];
-    const target = all.find((c: any) => c.content?.includes(`id="${id}"`));
+    const target = findByAnchor(bookSections(book), id);
     if (!target) return;
     setExpandedChapter(target.id);
     setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 50);
@@ -307,8 +290,6 @@ export default function PublicBookPage() {
   const avgRating = getAvgRating();
   // Set for books imported from a library: credited to the real author, who has no account.
   const source = book.book?.source;
-  // Imported chapter titles carry their own numbering.
-  const chapterLabel = (ch: any) => (source ? ch.title : `Chapter ${ch.number}: ${ch.title}`);
   const firstChapter = book.book?.chapters?.[0];
   const remainingChapters = book.book?.chapters?.slice(1);
   const price = book.price || 0;
@@ -383,7 +364,7 @@ export default function PublicBookPage() {
             {firstChapter && (
               <div>
                 <h3 className="font-semibold text-lg mb-3">
-                  {book.hasAccess ? chapterLabel(firstChapter) : `Free Preview — ${chapterLabel(firstChapter)}`}
+                  {book.hasAccess ? chapterLabel(book, firstChapter) : `Free Preview — ${chapterLabel(book, firstChapter)}`}
                 </h3>
                 <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
                   <button
@@ -435,7 +416,7 @@ export default function PublicBookPage() {
                             className="w-full flex items-center justify-between p-4 hover:bg-slate-700/30 transition"
                           >
                             <span className="text-blue-400 font-medium flex items-center gap-2">
-                              {chapterLabel(ch)}
+                              {chapterLabel(book, ch)}
                               {readChapterIds.has(ch.id) && <CheckCircle size={16} className="text-green-400" aria-label="Read" />}
                             </span>
                             {expandedChapter === ch.id ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
@@ -460,7 +441,7 @@ export default function PublicBookPage() {
                       ) : (
                         <div className="flex items-center gap-3 bg-slate-800/30 border border-slate-700 rounded-lg px-4 py-3 opacity-60">
                           <span className="text-slate-500">🔒</span>
-                          <span className="text-slate-400 text-sm">{chapterLabel(ch)}</span>
+                          <span className="text-slate-400 text-sm">{chapterLabel(book, ch)}</span>
                         </div>
                       )}
                     </div>
@@ -505,10 +486,12 @@ export default function PublicBookPage() {
                     <span className="font-semibold">You own this book</span>
                   </div>
                   <Link
-                    href="/library"
+                    href={`/read/${bookId}`}
+                    target="_blank"
+                    rel="noopener"
                     className="block w-full text-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl transition-colors"
                   >
-                    Read in Library
+                    Read book
                   </Link>
                 </div>
               ) : !authChecked ? (
@@ -555,6 +538,17 @@ export default function PublicBookPage() {
                     </p>
                   )}
                 </div>
+              )}
+
+              {!alreadyOwned && authChecked && firstChapter?.content && (
+                <Link
+                  href={`/read/${bookId}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="mt-3 block w-full text-center border border-slate-600 hover:border-blue-500 text-slate-300 hover:text-blue-400 font-semibold py-3 rounded-xl transition-colors"
+                >
+                  Read free preview
+                </Link>
               )}
 
               <div className="border-t border-slate-700 my-5" />

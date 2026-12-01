@@ -70,8 +70,8 @@ export default function LibraryPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {purchases.map((purchase: any) => (
-              <Link key={purchase.id} href={`/books/${purchase.bookId}`}
-                className="bg-slate-800 border border-slate-700 hover:border-blue-500 rounded-xl p-4 sm:p-5 transition flex gap-4">
+              <div key={purchase.id}
+                className="relative bg-slate-800 border border-slate-700 hover:border-blue-500 rounded-xl p-4 sm:p-5 transition flex gap-4">
                 <BookCover
                   url={purchase.publishedBook?.book?.coverUrl}
                   title={purchase.publishedBook?.book?.title}
@@ -79,7 +79,12 @@ export default function LibraryPage() {
                   className="w-20 shrink-0 self-start rounded-md"
                 />
                 <div className="flex-1 min-w-0">
-                <h3 className="font-bold text-lg mb-1 line-clamp-2">{purchase.publishedBook?.book?.title}</h3>
+                <h3 className="font-bold text-lg mb-1 line-clamp-2">
+                  {/* Stretched over the whole card; the Read link sits above it. */}
+                  <Link href={`/books/${purchase.bookId}`} className="after:absolute after:inset-0 after:content-['']">
+                    {purchase.publishedBook?.book?.title}
+                  </Link>
+                </h3>
                 <p className="text-slate-400 text-sm mb-3">by {purchase.publishedBook?.book?.user?.name || 'Anonymous'}</p>
                 {progressByBook[purchase.bookId] && (
                   <div className="mb-3">
@@ -96,8 +101,16 @@ export default function LibraryPage() {
                   </span>
                   <span className="text-green-400 font-semibold">Purchased — ${purchase.amount}</span>
                 </div>
+                <Link
+                  href={`/read/${purchase.bookId}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="relative z-10 mt-3 block text-center bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold py-2 rounded-lg"
+                >
+                  Read
+                </Link>
                 </div>
-              </Link>
+              </div>
             ))}
           </div>
         )}

@@ -112,7 +112,7 @@ function hasText(content?: string | null): boolean {
   return !!content && (/<img\b/i.test(content) || content.replace(/<[^>]*>|&nbsp;/g, '').trim().length > 0);
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
