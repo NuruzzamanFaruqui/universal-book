@@ -22,7 +22,9 @@ export default function LoginPage() {
     setError('');
     try {
       await login(email, password);
-      router.push('/feed');
+      // Return to where sign-in was asked for. Only paths on this site.
+      const next = new URLSearchParams(window.location.search).get('next');
+      router.push(next && /^\/(?![\/\\])/.test(next) ? next : '/feed');
     } catch (err: any) {
       // The API distinguishes "wrong credentials" from "you were migrated and
       // haven't set a password yet" — surfacing its message matters here.

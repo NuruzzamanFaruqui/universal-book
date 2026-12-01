@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma.service';
 import { RuntimeConfigService } from '../config/runtime-config.service';
 import { EmailService } from '../email/email.service';
 import { randomBytes } from 'crypto';
+import { withDisplayAuthor } from '../gutenberg/classics';
 
 /** Money is stored as Float; round every derived figure to cents. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -187,6 +188,8 @@ export class PaymentsService {
       where: { bookId, buyerId: userId },
     });
     if (existing) throw new BadRequestException('You already own this book.');
+    // Stripe cannot take a zero payment.
+    if (published.price <= 0) throw new BadRequestException('This book is free. Add it without a card.');
 
     const stripe = await this.getStripe();
     const session = await stripe.checkout.sessions.create({
@@ -377,14 +380,22 @@ export class PaymentsService {
           paymentMethod: true,
           buyer: { select: { name: true, email: true } },
           publishedBook: {
-            select: { book: { select: { title: true, user: { select: { name: true, email: true } } } } },
+            select: {
+              book: {
+                select: {
+                  title: true,
+                  user: { select: { name: true, email: true } },
+                  source: { select: { authors: true } },
+                },
+              },
+            },
           },
         },
       });
       if (!purchase) return;
 
       const { buyer, amount, writerEarning } = purchase;
-      const { title, user: author } = purchase.publishedBook.book;
+      const { title, user: author } = withDisplayAuthor(purchase.publishedBook.book);
 
       await Promise.all([
         this.email.sendBookPurchased({
@@ -435,6 +446,11 @@ export class PaymentsService {
       where: { userId_bookId: { userId, bookId } },
     });
     if (existing) return existing;
+
+    const published = await this.prisma.publishedBook.findUnique({ where: { bookId }, select: { price: true } });
+    if (published && published.price <= 0) {
+      throw new BadRequestException('Free books have no sales to share.');
+    }
 
     const code = randomBytes(6).toString('hex'); // e.g. "a1b2c3d4e5f6"
     return this.prisma.affiliateLink.create({

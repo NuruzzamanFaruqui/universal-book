@@ -130,10 +130,29 @@ model Book {
   affiliateLinks AffiliateLink[]
   chatMessages   BookChatMessage[]
   readProgress   ChapterReadProgress[]
+  source         BookSource?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
   @@index([userId])
+}
+
+// Provenance for a book imported from a public library. A book with a row here
+// is credited to `authors`, not to the account that owns it.
+model BookSource {
+  id         String   @id @default(uuid())
+  bookId     String   @unique
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  sourceId   Int      @unique
+  authors    String[]
+  rights     String
+  sourceHash String
+  // Copyright notice and licence removed from the text of a protected work.
+  notice     String?
+  // Copyright flags, chapter-split confidence and reasons.
+  report     Json
+  importedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 // Front matter is not a chapter, but it lives in the same ordered document.

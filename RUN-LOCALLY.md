@@ -202,3 +202,32 @@ Three things, so the terminal output makes sense:
 
 `npm run dev` starts all three and labels each line of output with `web` or
 `api` so you can tell them apart.
+
+---
+
+## Importing classic books
+
+```bash
+npm run db:start
+cd apps/api
+npx prisma db push                      # first time: adds the BookSource table
+npm run gutenberg:import -- --ids 1342,84 --dry-run   # preview, writes nothing
+GCS_BUCKET=<your-bucket> npm run gutenberg:import -- --ids 1342,84
+```
+
+`--ids` are the numbers from the source library. Images go to `GCS_BUCKET`, which
+must be publicly readable; leave it unset to keep them in `apps/api/uploads`.
+A database that is not on this machine also needs `--production`.
+
+- Review lists are rewritten after each run in `~/universal-book-reports/`:
+  `copyright-review.csv` and `chapter-review.csv`.
+- Downloads are cached in `~/.cache/universal-book-gutenberg/`.
+- Fix one book with `apps/api/gutenberg-overrides/<id>.json`, then run it again:
+  `{"cover": false}` drops a cover, and
+  `{"chapters": [{"anchor": "c1", "title": "One"}]}` sets the chapter breaks
+  (`anchor` is an element id in the source HTML).
+- Check new covers by eye. Some were made by transcribers and print the source
+  library's name, which the importer cannot detect.
+- Re-running is safe: unchanged books are skipped, and changed books keep their
+  chapter ids and readers' progress.
+- `npm run db:reset` deletes imported books.

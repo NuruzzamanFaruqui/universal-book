@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { EmailService } from '../email/email.service';
+import { CLASSICS_EMAIL, assertNotClassics } from '../gutenberg/classics';
 
 @Injectable()
 export class SocialService {
@@ -268,6 +269,7 @@ return { reposted: true };
 
     const target = await this.prisma.user.findUnique({ where: { id: receiverId }, select: { id: true } });
     if (!target) throw new NotFoundException('User not found');
+    await assertNotClassics(this.prisma, receiverId);
 
     const existing = await this.prisma.connection.findFirst({
       where: {
@@ -462,6 +464,7 @@ return { reposted: true };
       },
     });
     if (existing) return existing;
+    await assertNotClassics(this.prisma, user2Id);
     return this.prisma.conversation.create({
       data: { user1Id, user2Id },
       include: {
@@ -590,7 +593,7 @@ return { reposted: true };
     followed.forEach(f => connectedIds.push(f.writerId));
 
     return this.prisma.user.findMany({
-      where: { id: { notIn: connectedIds } },
+      where: { id: { notIn: connectedIds }, email: { not: CLASSICS_EMAIL } },
       select: {
         id: true, name: true, avatarUrl: true, profilePhoto: true, bio: true, isVerified: true, expertise: true,
         books: { where: { published: { isPublic: true } }, select: { id: true } },

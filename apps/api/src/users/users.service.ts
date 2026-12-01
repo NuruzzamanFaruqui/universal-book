@@ -21,7 +21,7 @@ const PROFILE_PHOTO_PREFIX = 'profile-photos/';
  * bucket, so only formats a browser renders as an inert image are allowed
  * (no SVG, which can carry script).
  */
-function sniffImage(buf: Buffer): { ext: string; contentType: string } | null {
+export function sniffImage(buf: Buffer): { ext: string; contentType: string } | null {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return { ext: 'jpg', contentType: 'image/jpeg' };
   }

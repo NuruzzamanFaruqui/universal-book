@@ -1,8 +1,15 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { EmailService } from '../email/email.service';
+import { CLASSICS_EMAIL, assertNotClassics, withDisplayAuthor } from '../gutenberg/classics';
 
 const FOLLOW_NOTIFY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const SOURCE = { select: { authors: true, notice: true } };
+
+const credited = <T extends { book: Parameters<typeof withDisplayAuthor>[0] }>(published: T): T => ({
+  ...published,
+  book: withDisplayAuthor(published.book),
+});
 
 @Injectable()
 export class MarketplaceService {
@@ -20,11 +27,16 @@ export class MarketplaceService {
       where.book = { genre: { contains: genre, mode: 'insensitive' } };
     }
     if (search) {
+      // Prisma cannot substring-match inside an array, so imported authors are
+      // looked up first.
+      const byAuthor = await this.prisma.$queryRaw<{ bookId: string }[]>`
+        SELECT "bookId" FROM "BookSource" WHERE array_to_string(authors, ' ') ILIKE ${`%${search}%`}`;
       where.book = {
         ...where.book,
         OR: [
           { title: { contains: search, mode: 'insensitive' } },
           { synopsis: { contains: search, mode: 'insensitive' } },
+          { id: { in: byAuthor.map((row) => row.bookId) } },
         ],
       };
     }
@@ -36,6 +48,7 @@ export class MarketplaceService {
             include: {
               user: { select: { id: true, name: true, avatarUrl: true, profilePhoto: true } },
               chapters: { select: { id: true } },
+              source: SOURCE,
             },
           },
           reviews: { select: { rating: true } },
@@ -46,28 +59,31 @@ export class MarketplaceService {
       }),
       this.prisma.publishedBook.count({ where }),
     ]);
-    return { books, total, page, limit };
+    return { books: books.map(credited), total, page, limit };
   }
 
   async getFeaturedBooks() {
-    return this.prisma.publishedBook.findMany({
+    const books = await this.prisma.publishedBook.findMany({
       where: { isPublic: true, isFeatured: true },
       include: {
         book: {
           include: {
             user: { select: { id: true, name: true, avatarUrl: true, profilePhoto: true } },
             chapters: { select: { id: true } },
+            source: SOURCE,
           },
         },
         reviews: { select: { rating: true } },
       },
       take: 6,
     });
+    return books.map(credited);
   }
 
   async getNewReleases() {
+    // Imported classics are left out, so they never bury new student books.
     return this.prisma.publishedBook.findMany({
-      where: { isPublic: true },
+      where: { isPublic: true, book: { source: null } },
       include: {
         book: {
           include: {
@@ -97,6 +113,7 @@ async getPublishedBookById(bookId: string, userId?: string) {
               orderBy: { number: 'asc' },
             },
             follows: true,
+            source: SOURCE,
           },
         },
         reviews: {
@@ -129,9 +146,23 @@ async getPublishedBookById(bookId: string, userId?: string) {
       content: ch.number === 1 || hasAccess ? ch.content : null,
     }));
 
+    // Imported books also carry prefaces and appendices worth reading. They stay
+    // out of `chapters` so that chapter 1 remains the free preview.
+    const matter = published.book.source
+      ? await this.prisma.chapter.findMany({
+          where: { bookId, kind: { not: 'CHAPTER' } },
+          select: { id: true, kind: true, number: true, title: true, content: true },
+          orderBy: { number: 'asc' },
+        })
+      : [];
+    const matterOf = (kind: string) =>
+      matter.filter((m) => m.kind === kind).map((m) => ({ ...m, content: hasAccess ? m.content : null }));
+
     return {
       ...published,
-      book: { ...published.book, chapters },
+      book: withDisplayAuthor({ ...published.book, chapters }),
+      frontMatter: matterOf('FRONT_MATTER'),
+      backMatter: matterOf('BACK_MATTER'),
       hasAccess,
     };
   }
@@ -177,6 +208,7 @@ async getPublishedBookById(bookId: string, userId?: string) {
   }
 
   async followWriter(followerId: string, writerId: string) {
+    await assertNotClassics(this.prisma, writerId);
     const existing = await this.prisma.writerFollow.findUnique({
       where: { followerId_writerId: { followerId, writerId } },
     });
@@ -261,7 +293,7 @@ async getPublishedBookById(bookId: string, userId?: string) {
 
   async getTopWriters() {
     return this.prisma.user.findMany({
-      where: { books: { some: { published: { isPublic: true } } } },
+      where: { email: { not: CLASSICS_EMAIL }, books: { some: { published: { isPublic: true } } } },
       select: {
         id: true, name: true, avatarUrl: true, profilePhoto: true, bio: true,
         books: { where: { published: { isPublic: true } }, select: { id: true } },
@@ -272,7 +304,7 @@ async getPublishedBookById(bookId: string, userId?: string) {
   }
 
   async getUserLibrary(userId: string) {
-    return this.prisma.bookPurchase.findMany({
+    const purchases = await this.prisma.bookPurchase.findMany({
       where: { buyerId: userId },
       include: {
         publishedBook: {
@@ -281,6 +313,7 @@ async getPublishedBookById(bookId: string, userId?: string) {
               include: {
                 user: { select: { id: true, name: true } },
                 chapters: { select: { id: true, number: true, title: true, content: true } },
+                source: SOURCE,
               },
             },
           },
@@ -288,5 +321,6 @@ async getPublishedBookById(bookId: string, userId?: string) {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return purchases.map((p) => ({ ...p, publishedBook: credited(p.publishedBook) }));
   }
 }

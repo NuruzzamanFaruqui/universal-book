@@ -41,8 +41,9 @@ export default function BooksPage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setPage(1);
-    fetchBooks();
+    // From a later page, changing the page triggers the fetch with the new number.
+    if (page === 1) fetchBooks();
+    else setPage(1);
   };
 
   return (

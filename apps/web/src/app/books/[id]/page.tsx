@@ -190,6 +190,7 @@ export default function PublicBookPage() {
   };
 
   const handleBuyWithCredits = async () => {
+    const price = book?.price || 0;
     setBuying(true);
     try {
       const token = await getFreshToken();
@@ -206,7 +207,8 @@ export default function PublicBookPage() {
       localStorage.removeItem('ub_ref');
       setAlreadyOwned(true);
       await fetchBook();
-      router.push('/library');
+      // A free book is usually added in order to keep reading right here.
+      if (price > 0) router.push('/library');
     } catch (err: any) {
       alert(err.message);
     } finally {
@@ -264,7 +266,49 @@ export default function PublicBookPage() {
     </div>
   );
 
+  // Contents entries and footnotes point at ids that may sit in another section,
+  // and only the open section is in the page.
+  const followBookLink = (e: React.MouseEvent<HTMLDivElement>) => {
+    const href = (e.target as HTMLElement).closest('a')?.getAttribute('href');
+    if (!href?.startsWith('#')) return;
+    e.preventDefault();
+    const id = href.slice(1);
+    const all = [...(book.frontMatter ?? []), ...(book.book?.chapters ?? []), ...(book.backMatter ?? [])];
+    const target = all.find((c: any) => c.content?.includes(`id="${id}"`));
+    if (!target) return;
+    setExpandedChapter(target.id);
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }), 50);
+  };
+
+  // Prefaces and appendices of imported books. Not counted as chapters.
+  const renderMatter = (sections: any[] | undefined) =>
+    !!sections?.length && (
+      <div className="space-y-2">
+        {sections.map((m: any) => (
+          <div key={m.id} className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
+            <button
+              onClick={() => setExpandedChapter(expandedChapter === m.id ? null : m.id)}
+              disabled={!m.content}
+              className="w-full flex items-center justify-between p-4 hover:bg-slate-700/30 transition disabled:opacity-60"
+            >
+              <span className="text-slate-300 font-medium text-left">{m.content ? m.title : `🔒 ${m.title}`}</span>
+              {expandedChapter === m.id ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+            {expandedChapter === m.id && m.content && (
+              <div className="p-6 border-t border-slate-700">
+                <div className="book-reader" dir="auto" onClick={followBookLink} dangerouslySetInnerHTML={{ __html: m.content }} />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+
   const avgRating = getAvgRating();
+  // Set for books imported from a library: credited to the real author, who has no account.
+  const source = book.book?.source;
+  // Imported chapter titles carry their own numbering.
+  const chapterLabel = (ch: any) => (source ? ch.title : `Chapter ${ch.number}: ${ch.title}`);
   const firstChapter = book.book?.chapters?.[0];
   const remainingChapters = book.book?.chapters?.slice(1);
   const price = book.price || 0;
@@ -296,9 +340,13 @@ export default function PublicBookPage() {
               <h1 className="text-3xl sm:text-4xl font-bold mt-3 break-words">{book.book?.title}</h1>
               {book.book?.subtitle && <p className="text-slate-400 text-lg mt-1">{book.book.subtitle}</p>}
               <div className="flex items-center gap-4 mt-3">
-                <Link href={`/writers/${book.book?.user?.id}`} className="text-blue-400 hover:underline text-sm">
-                  by {book.book?.user?.name}
-                </Link>
+                {source ? (
+                  <span className="text-slate-300 text-sm">by {book.book?.user?.name}</span>
+                ) : (
+                  <Link href={`/writers/${book.book?.user?.id}`} className="text-blue-400 hover:underline text-sm">
+                    by {book.book?.user?.name}
+                  </Link>
+                )}
                 {avgRating && (
                   <div className="flex items-center gap-1 text-yellow-400 text-sm">
                     <Star size={14} fill="currentColor" />
@@ -322,11 +370,20 @@ export default function PublicBookPage() {
               <ReadingProgressBar readCount={progress.readCount} totalChapters={progress.totalChapters} />
             )}
 
+            {source?.notice && (
+              <details className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 text-sm text-slate-400">
+                <summary className="cursor-pointer text-slate-300">Copyright notice and licence</summary>
+                <div className="mt-3 space-y-2" dangerouslySetInnerHTML={{ __html: source.notice }} />
+              </details>
+            )}
+
+            {renderMatter(book.frontMatter)}
+
             {/* First Chapter - Free Preview */}
             {firstChapter && (
               <div>
                 <h3 className="font-semibold text-lg mb-3">
-                  {book.hasAccess ? `Chapter 1: ${firstChapter.title}` : `Free Preview — Chapter 1: ${firstChapter.title}`}
+                  {book.hasAccess ? chapterLabel(firstChapter) : `Free Preview — ${chapterLabel(firstChapter)}`}
                 </h3>
                 <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
                   <button
@@ -341,12 +398,6 @@ export default function PublicBookPage() {
                   </button>
                   {expandedChapter === firstChapter.id && firstChapter.content && (
                     <div className="p-6 border-t border-slate-700">
-                      <style>{`
-                        .book-reader h1, .book-reader h2, .book-reader h3 { color: #f1f5f9; margin: 1rem 0 0.5rem; font-weight: 600; }
-                        .book-reader p { margin-bottom: 1rem; color: #cbd5e1; line-height: 1.8; }
-                        .book-reader strong { color: #f1f5f9; }
-                        .book-reader blockquote { border-left: 3px solid #3b82f6; padding-left: 1rem; color: #94a3b8; font-style: italic; margin: 1rem 0; }
-                      `}</style>
                       {progress && (
                         <MarkAsReadButton
                           chapterId={firstChapter.id}
@@ -354,7 +405,7 @@ export default function PublicBookPage() {
                           onToggle={handleToggleChapterRead}
                         />
                       )}
-                      <div className="book-reader" dangerouslySetInnerHTML={{ __html: firstChapter.content }} />
+                      <div className="book-reader" dir="auto" onClick={followBookLink} dangerouslySetInnerHTML={{ __html: firstChapter.content }} />
                       <ChapterEndSentinel
                         enabled={canAutoMark(firstChapter.id)}
                         onReachEnd={() => handleSetChapterRead(firstChapter.id, true)}
@@ -371,7 +422,7 @@ export default function PublicBookPage() {
                 <h3 className="font-semibold text-lg mb-3">
                   {book.hasAccess
                     ? `${remainingChapters.length} More Chapter${remainingChapters.length > 1 ? 's' : ''}`
-                    : `${remainingChapters.length} More Chapter${remainingChapters.length > 1 ? 's' : ''} — Purchase to Unlock`
+                    : `${remainingChapters.length} More Chapter${remainingChapters.length > 1 ? 's' : ''} — ${price === 0 ? 'Get the book free' : 'Purchase'} to Unlock`
                   }
                 </h3>
                 <div className="space-y-2">
@@ -384,19 +435,13 @@ export default function PublicBookPage() {
                             className="w-full flex items-center justify-between p-4 hover:bg-slate-700/30 transition"
                           >
                             <span className="text-blue-400 font-medium flex items-center gap-2">
-                              Chapter {ch.number}: {ch.title}
+                              {chapterLabel(ch)}
                               {readChapterIds.has(ch.id) && <CheckCircle size={16} className="text-green-400" aria-label="Read" />}
                             </span>
                             {expandedChapter === ch.id ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                           </button>
                           {expandedChapter === ch.id && (
                             <div className="p-6 border-t border-slate-700">
-                              <style>{`
-                                .book-reader h1, .book-reader h2, .book-reader h3 { color: #f1f5f9; margin: 1rem 0 0.5rem; font-weight: 600; }
-                                .book-reader p { margin-bottom: 1rem; color: #cbd5e1; line-height: 1.8; }
-                                .book-reader strong { color: #f1f5f9; }
-                                .book-reader blockquote { border-left: 3px solid #3b82f6; padding-left: 1rem; color: #94a3b8; font-style: italic; margin: 1rem 0; }
-                              `}</style>
                               {progress && (
                                 <MarkAsReadButton
                                   chapterId={ch.id}
@@ -404,7 +449,7 @@ export default function PublicBookPage() {
                                   onToggle={handleToggleChapterRead}
                                 />
                               )}
-                              <div className="book-reader" dangerouslySetInnerHTML={{ __html: ch.content }} />
+                              <div className="book-reader" dir="auto" onClick={followBookLink} dangerouslySetInnerHTML={{ __html: ch.content }} />
                               <ChapterEndSentinel
                                 enabled={canAutoMark(ch.id)}
                                 onReachEnd={() => handleSetChapterRead(ch.id, true)}
@@ -415,7 +460,7 @@ export default function PublicBookPage() {
                       ) : (
                         <div className="flex items-center gap-3 bg-slate-800/30 border border-slate-700 rounded-lg px-4 py-3 opacity-60">
                           <span className="text-slate-500">🔒</span>
-                          <span className="text-slate-400 text-sm">Chapter {ch.number}: {ch.title}</span>
+                          <span className="text-slate-400 text-sm">{chapterLabel(ch)}</span>
                         </div>
                       )}
                     </div>
@@ -423,6 +468,8 @@ export default function PublicBookPage() {
                 </div>
               </div>
             )}
+
+            {renderMatter(book.backMatter)}
 
             {/* Reviews */}
             {book.reviews?.length > 0 && (
@@ -448,7 +495,7 @@ export default function PublicBookPage() {
           {/* Right: Purchase Card */}
           <div className="space-y-4">
             <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 sticky top-24">
-              <p className="text-4xl font-bold text-white mb-1">${price.toFixed(2)}</p>
+              <p className="text-4xl font-bold text-white mb-1">{price === 0 ? 'Free' : `$${price.toFixed(2)}`}</p>
               <p className="text-slate-400 text-sm mb-5">{book.book?.chapters?.length} chapters</p>
 
               {alreadyOwned ? (
@@ -468,11 +515,19 @@ export default function PublicBookPage() {
                 <div className="w-full h-12 bg-slate-700 rounded-xl animate-pulse" />
               ) : !isLoggedIn ? (
                 <Link
-                  href="/auth/login"
+                  href={`/auth/login?next=${encodeURIComponent(`/books/${bookId}`)}`}
                   className="block w-full text-center bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl transition-colors"
                 >
-                  Login to Purchase
+                  {price === 0 ? 'Log in to read free' : 'Login to Purchase'}
                 </Link>
+              ) : price === 0 ? (
+                <button
+                  onClick={handleBuyWithCredits}
+                  disabled={buying}
+                  className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-3 rounded-xl transition-colors"
+                >
+                  {buying ? 'Adding...' : 'Get for free'}
+                </button>
               ) : (
                 <div className="space-y-3">
                   <button
@@ -512,8 +567,8 @@ export default function PublicBookPage() {
                 {following ? 'Following' : 'Follow'} ({followCount})
               </button>
 
-              {/* Affiliate Share */}
-              <div className="mt-3">
+              {/* Affiliate Share — free books have no sales to share */}
+              <div className={price === 0 ? 'hidden' : 'mt-3'}>
                 {!shareLink ? (
                   <button
                     onClick={handleGetShareLink}
@@ -543,10 +598,14 @@ export default function PublicBookPage() {
               {/* Author */}
               <div className="mt-5 pt-4 border-t border-slate-700">
                 <p className="text-xs text-slate-500 mb-2">Written by</p>
-                <Link href={`/writers/${book.book?.user?.id}`} className="flex items-center gap-2 hover:opacity-80">
-                  <Avatar user={book.book?.user} className="w-8 h-8 text-sm shrink-0" />
+                {source ? (
                   <span className="text-sm text-slate-300">{book.book?.user?.name}</span>
-                </Link>
+                ) : (
+                  <Link href={`/writers/${book.book?.user?.id}`} className="flex items-center gap-2 hover:opacity-80">
+                    <Avatar user={book.book?.user} className="w-8 h-8 text-sm shrink-0" />
+                    <span className="text-sm text-slate-300">{book.book?.user?.name}</span>
+                  </Link>
+                )}
               </div>
             </div>
 

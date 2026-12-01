@@ -8,10 +8,10 @@ import { StorageService } from '../storage/storage.service';
 export const MAX_COVER_BYTES = 2 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-const strip = (html: string | null | undefined) =>
+export const strip = (html: string | null | undefined) =>
   (html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const countWords = (text: string) => (text.match(/\S+/g) || []).length;
-const escapeHtml = (s: string) =>
+export const countWords = (text: string) => (text.match(/\S+/g) || []).length;
+export const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
@@ -22,7 +22,7 @@ const escapeHtml = (s: string) =>
  * line saying what belongs there, and every one can be deleted — not every book
  * wants a foreword.
  */
-const FRONT_MATTER: { slug: string; title: string; hint: string }[] = [
+export const FRONT_MATTER: { slug: string; title: string; hint: string }[] = [
   { slug: 'half-title', title: 'Half Title',
     hint: 'Just the title, alone on a page. Traditional, and safe to delete.' },
   { slug: 'title-page', title: 'Title Page',
@@ -43,7 +43,7 @@ const FRONT_MATTER: { slug: string; title: string; hint: string }[] = [
     hint: 'What the reader is about to get, and why it is worth their time.' },
 ];
 
-const BACK_MATTER: { slug: string; title: string; hint: string }[] = [
+export const BACK_MATTER: { slug: string; title: string; hint: string }[] = [
   { slug: 'conclusion', title: 'Conclusion',
     hint: 'What you want the reader to leave with.' },
   { slug: 'appendix', title: 'Appendix',
